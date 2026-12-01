@@ -250,11 +250,13 @@ with tab_hrsg:
 
 # ---------- 4. Gas Turbine ----------
 with tab_gt:
-    gt_a, gt_b = st.tabs([
+    gt_a, gt_b, gt_c = st.tabs([
         "A. Electrical efficiency (Real)",
-        "B. Idealized thermal efficiency",
+        "B. Air compressor efficiency (Real)",
+        "C. Brayton cycle",
     ])
 
+    # A. Electrical efficiency
     with gt_a:
         gas_flow = st.number_input("Fuel gas flow (Sm³/h)", min_value=0.0, value=20000.0, key="gt_flow")
         gas_density = st.number_input("Fuel gas density (kg/Sm³)", min_value=0.0, value=0.75, format="%.3f", key="gt_dens")
@@ -286,5 +288,123 @@ with tab_gt:
             except Exception as e:
                 st.error(f"Calculation error: {e}")
 
+    # B. Air compressor efficiency
     with gt_b:
-        st.info("Gas Turbine idealized thermal efficiency calculator coming soon.")
+        col1, col2 = st.columns(2)
+        with col1:
+            st.subheader("Inlet")
+            t1_c = st.number_input("Air inlet temperature (°C)", value=15.0, key="gtb_t1")
+            p1_b = st.number_input("Air inlet pressure (bar)", min_value=0.01, value=1.013, format="%.3f", key="gtb_p1")
+        with col2:
+            st.subheader("Outlet")
+            t2_c = st.number_input("Air outlet temperature (°C)", value=400.0, key="gtb_t2")
+            p2_b = st.number_input("Air outlet pressure (bar)", min_value=0.01, value=15.0, key="gtb_p2")
+
+        if st.button("Calculate", key="calc_gtb"):
+            try:
+                if p2_b <= p1_b:
+                    raise ValueError("Outlet pressure must be higher than inlet pressure!")
+
+                T1 = t1_c + 273.15
+                T2 = t2_c + 273.15
+                P1 = p1_b * 1e5
+                P2 = p2_b * 1e5
+
+                h1 = CP.PropsSI("H", "T", T1, "P", P1, "Air")
+                s1 = CP.PropsSI("S", "T", T1, "P", P1, "Air")
+                h2 = CP.PropsSI("H", "T", T2, "P", P2, "Air")
+                h2s = CP.PropsSI("H", "P", P2, "S", s1, "Air")
+
+                if h2 <= h1:
+                    raise ValueError("Outlet enthalpy must be higher than inlet enthalpy.")
+
+                eta = (h2s - h1) / (h2 - h1) * 100
+                PR = P2 / P1
+
+                if eta > 100:
+                    st.warning("Efficiency is above 100%. Outlet temperature is too low "
+                               "for this pressure ratio. Please check your inputs.")
+
+                c1, c2, c3 = st.columns(3)
+                c1.metric("Pressure ratio", f"{PR:.2f} x")
+                c2.metric("Inlet enthalpy", f"{h1 / 1000:.2f} kJ/kg")
+                c3.metric("Outlet enthalpy", f"{h2 / 1000:.2f} kJ/kg")
+                c4, c5 = st.columns(2)
+                c4.metric("Isentropic outlet enthalpy", f"{h2s / 1000:.2f} kJ/kg")
+                c5.metric("Air compressor efficiency", f"{eta:.2f} %")
+            except ValueError as e:
+                st.error(f"Input error: {e}")
+            except Exception as e:
+                st.error(f"Calculation error: {e}")
+
+    # C. Brayton cycle
+    with gt_c:
+        col1, col2 = st.columns(2)
+        with col1:
+            st.subheader("Ambient / compressor")
+            t1_c = st.number_input("Ambient temperature (°C)", value=15.0, key="gtc_t1")
+            p1_b = st.number_input("Ambient pressure (bar)", min_value=0.01, value=1.013, format="%.3f", key="gtc_p1")
+            PR = st.number_input("Compressor pressure ratio", min_value=1.0, value=15.0, key="gtc_pr")
+            eta_c = st.number_input("Compressor efficiency (%)", min_value=0.0, max_value=100.0, value=87.0, key="gtc_etac")
+        with col2:
+            st.subheader("Turbine")
+            t3_c = st.number_input("Turbine inlet temperature (°C)", value=1200.0, key="gtc_t3")
+            eta_t = st.number_input("Gas turbine efficiency (%)", min_value=0.0, max_value=100.0, value=90.0, key="gtc_etat")
+
+        if st.button("Calculate", key="calc_gtc"):
+            try:
+                if PR <= 1:
+                    raise ValueError("Pressure ratio must be greater than 1!")
+                if eta_c <= 0 or eta_t <= 0:
+                    raise ValueError("Efficiencies must be greater than 0!")
+
+                fluid = "Air"
+                T1 = t1_c + 273.15
+                T3 = t3_c + 273.15
+                P1 = p1_b * 1e5
+                ec = eta_c / 100
+                et = eta_t / 100
+
+                # Kompressor
+                h1 = CP.PropsSI("H", "T", T1, "P", P1, fluid)
+                s1 = CP.PropsSI("S", "T", T1, "P", P1, fluid)
+                P2 = P1 * PR
+                h2s = CP.PropsSI("H", "P", P2, "S", s1, fluid)
+                h2a = h1 + (h2s - h1) / ec
+                t2a = CP.PropsSI("T", "P", P2, "H", h2a, fluid)
+
+                if T3 <= t2a:
+                    raise ValueError("Turbine inlet temperature must be higher than compressor outlet temperature.")
+
+                # Turbina
+                P3 = P2
+                h3 = CP.PropsSI("H", "T", T3, "P", P3, fluid)
+                s3 = CP.PropsSI("S", "T", T3, "P", P3, fluid)
+                P4 = P1
+                h4s = CP.PropsSI("H", "P", P4, "S", s3, fluid)
+                h4a = h3 - et * (h3 - h4s)
+                t4a = CP.PropsSI("T", "P", P4, "H", h4a, fluid)
+
+                # Yakun
+                wc = (h2a - h1) / 1000
+                wt = (h3 - h4a) / 1000
+                w_net = wt - wc
+                q_in = (h3 - h2a) / 1000
+
+                if w_net <= 0:
+                    raise ValueError("Net work is not positive. Check temperatures and efficiencies.")
+
+                eta_th = w_net / q_in * 100
+
+                c1, c2, c3 = st.columns(3)
+                c1.metric("Compressor work", f"{wc:.2f} kJ/kg")
+                c2.metric("Turbine work", f"{wt:.2f} kJ/kg")
+                c3.metric("Net work", f"{w_net:.2f} kJ/kg")
+                c4, c5, c6 = st.columns(3)
+                c4.metric("Compressor outlet temp", f"{t2a - 273.15:.1f} °C")
+                c5.metric("Turbine outlet temp", f"{t4a - 273.15:.1f} °C")
+                c6.metric("Thermal efficiency", f"{eta_th:.2f} %")
+            except ValueError as e:
+                st.error(f"Input error: {e}")
+            except Exception as e:
+                st.error(f"Calculation error: {e}")

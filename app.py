@@ -4,7 +4,27 @@ import matplotlib.pyplot as plt
 import CoolProp.CoolProp as CP
 
 st.set_page_config(page_title="Thermal Calculator", layout="wide")
-st.title("Thermal Calculator")
+st.markdown("""
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Source+Sans+3:wght@400;600&display=swap');
+.stApp, .stApp p, .stApp label, .stApp button {font-family:'Source Sans 3',sans-serif;}
+.stApp h2, .stApp h3, .hero, [data-testid="stMetricValue"] {font-family:'Fraunces',Georgia,serif !important;font-weight:600;letter-spacing:-.01em;color:#2B2622;}
+.block-container {max-width:62rem;padding-top:4.5rem;}
+.eyebrow {font-size:.78rem;letter-spacing:.18em;text-transform:uppercase;color:#B4532A;font-weight:600;}
+.hero {font-size:3.1rem;margin:.3rem 0 .5rem;line-height:1.05;}
+.lede {max-width:44rem;color:#5E554C;font-size:1.08rem;margin-bottom:1.5rem;border-bottom:1px solid #EFE9E0;padding-bottom:1.4rem;}
+button[data-baseweb="tab"] {font-size:1rem;font-weight:600;}
+[data-testid="stMetric"] {background:#FFFFFF;border:1px solid #EFE9E0;border-radius:12px;padding:14px 18px;box-shadow:0 1px 3px rgba(60,40,20,.05);}
+[data-testid="stMetricLabel"] p {color:#7A6F63;text-transform:uppercase;font-size:.72rem;letter-spacing:.08em;}
+.stButton > button {background:#FCEBDF;color:#A8461F;border:1px solid #F3CDB6;border-radius:999px;padding:.45rem 1.6rem;font-weight:600;}
+.stButton > button:hover {background:#C8643A;color:#fff;border-color:#C8643A;}
+[data-testid="stNumberInput"] input {background:#FFFFFF;}
+</style>
+<div class="eyebrow">Engineering calculation toolkit</div>
+<h1 class="hero">Thermal Calculator</h1>
+<p class="lede">Heat duty, steam properties, HRSG heat balance and gas turbine performance,
+with real-fluid properties from CoolProp.</p>
+""", unsafe_allow_html=True)
 
 
 # ---------- Helper functions ----------
@@ -19,6 +39,8 @@ def hs_diagram(pressure_bar, temperature_K, fluid="Water"):
     s_pt = CP.PropsSI("S", "P", P, "T", temperature_K, fluid) / 1000
 
     fig, ax = plt.subplots(figsize=(9, 7))
+    fig.patch.set_facecolor("#FFFFFF")
+    ax.set_facecolor("#FFFFFF")
 
     T_min = CP.PropsSI("Ttriple", fluid) + 1
     T_crit = CP.PropsSI("Tcrit", fluid)
@@ -29,8 +51,8 @@ def hs_diagram(pressure_bar, temperature_K, fluid="Water"):
     s_vap = [CP.PropsSI("S", "T", T, "Q", 1, fluid) / 1000 for T in T_sat]
     h_vap = [CP.PropsSI("H", "T", T, "Q", 1, fluid) / 1000 for T in T_sat]
 
-    ax.plot(s_liq, h_liq, "b-", linewidth=2, label="Saturated liquid")
-    ax.plot(s_vap, h_vap, "r-", linewidth=2, label="Saturated vapor")
+    ax.plot(s_liq, h_liq, color="#C8643A", linewidth=2, label="Saturated liquid")
+    ax.plot(s_vap, h_vap, color="#3A4A5C", linewidth=2, label="Saturated vapor")
 
     for p_bar in [0.1, 1, 10, 50, 100]:
         Pp = p_bar * 1e5
@@ -50,17 +72,17 @@ def hs_diagram(pressure_bar, temperature_K, fluid="Water"):
             s_line.append(CP.PropsSI("S", "P", Pp, "T", T, fluid) / 1000)
             h_line.append(CP.PropsSI("H", "P", Pp, "T", T, fluid) / 1000)
 
-        ax.plot(s_line, h_line, "gray", linewidth=0.8)
+        ax.plot(s_line, h_line, color="#B9B4AC", linewidth=0.8)
         ax.text(s_line[-1], h_line[-1], f"{p_bar} bar", fontsize=8)
 
-    ax.plot(s_pt, h_pt, "ko", markersize=10,
+    ax.plot(s_pt, h_pt, "o", color="#B4532A", markeredgecolor="#2B2622", markersize=10,
             label=f"State: {pressure_bar} bar, {temperature_K:.1f} K")
     ax.annotate(f"h={h_pt:.1f}\ns={s_pt:.3f}", (s_pt, h_pt),
                 textcoords="offset points", xytext=(10, -25))
 
     ax.set_xlabel("Entropy s (kJ/kg·K)")
     ax.set_ylabel("Enthalpy h (kJ/kg)")
-    ax.set_title("H-S (Mollier) diagram of Water")
+    ax.set_title("H-S (Mollier) diagram of Water", fontfamily="serif", fontsize=13)
     ax.grid(True, alpha=0.3)
     ax.legend()
     fig.tight_layout()

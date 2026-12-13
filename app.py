@@ -7,7 +7,7 @@ st.set_page_config(page_title="Thermal Calculator", layout="wide")
 st.title("Thermal Calculator")
 
 
-# ---------- Yordamchi funksiyalar ----------
+# ---------- Helper functions ----------
 def calculate_enthalpy(p_bar, t_C):
     return CP.PropsSI("H", "P", p_bar * 1e5, "T", t_C + 273.15, "Water") / 1000
 
@@ -122,15 +122,24 @@ def gas_power(m_gas, cp_gas, t_in_gas, t_out_gas):
     return cp_gas * m_gas * (t_in_gas - t_out_gas)
 
 
-# ---------- Asosiy yorliqlar ----------
+def lhv_from_composition(c):
+    """Lower heating value (kJ/Nm3) from a gas composition in volume-% (dict).
+    Coefficients are kJ/Nm3 per 1 vol-% of each component; N2 and CO2 are inert."""
+    return (358 * c["CH4"] + 638 * c["C2H6"] + 861 * c["C3H8"]
+            + 1185 * (c["iC4H10"] + c["nC4H10"])
+            + 1463 * (c["iC5H12"] + c["nC5H12"])
+            + 1735 * c["C6H14"])
+
+
+# ---------- Main tabs ----------
 tab_heat, tab_hs, tab_hrsg, tab_gt = st.tabs([
-    "Heat power",
-    "H-S diagram",
+    "Heat exchange",
+    "Steam properties",
     "HRSG",
     "Gas Turbine",
 ])
 
-# ---------- 1. Heat power ----------
+# ---------- 1. Heat exchange ----------
 with tab_heat:
     m = st.number_input("Mass flow rate (kg/s)", min_value=0.0, value=1.0, key="h_m")
     cp = st.number_input("Specific heat capacity (kJ/(kg·K))", min_value=0.0, value=4.18, key="h_cp")
@@ -153,7 +162,7 @@ with tab_heat:
             st.metric("Heat power", f"{q_kW:.2f} kW")
             st.metric("Heat power", f"{q_kW / 1000:.2f} MW")
 
-# ---------- 2. H-S diagram ----------
+# ---------- 2. Steam properties / H-S diagram ----------
 with tab_hs:
     p = st.number_input("Pressure (bar)", min_value=0.01, value=10.0, key="hs_p")
     t = st.number_input("Temperature (°C)", value=300.0, key="hs_t")
@@ -250,10 +259,11 @@ with tab_hrsg:
 
 # ---------- 4. Gas Turbine ----------
 with tab_gt:
-    gt_a, gt_b, gt_c = st.tabs([
+    gt_a, gt_b, gt_c, gt_d = st.tabs([
         "A. Electrical efficiency (Real)",
         "B. Air compressor efficiency (Real)",
         "C. Brayton cycle",
+        "D. LHV & fuel heat power",
     ])
 
     # A. Electrical efficiency
@@ -365,7 +375,7 @@ with tab_gt:
                 ec = eta_c / 100
                 et = eta_t / 100
 
-                # Kompressor
+                # Compressor
                 h1 = CP.PropsSI("H", "T", T1, "P", P1, fluid)
                 s1 = CP.PropsSI("S", "T", T1, "P", P1, fluid)
                 P2 = P1 * PR
@@ -376,7 +386,7 @@ with tab_gt:
                 if T3 <= t2a:
                     raise ValueError("Turbine inlet temperature must be higher than compressor outlet temperature.")
 
-                # Turbina
+                # Turbine
                 P3 = P2
                 h3 = CP.PropsSI("H", "T", T3, "P", P3, fluid)
                 s3 = CP.PropsSI("S", "T", T3, "P", P3, fluid)
@@ -385,7 +395,7 @@ with tab_gt:
                 h4a = h3 - et * (h3 - h4s)
                 t4a = CP.PropsSI("T", "P", P4, "H", h4a, fluid)
 
-                # Yakun
+                # Results
                 wc = (h2a - h1) / 1000
                 wt = (h3 - h4a) / 1000
                 w_net = wt - wc
@@ -404,6 +414,49 @@ with tab_gt:
                 c4.metric("Compressor outlet temp", f"{t2a - 273.15:.1f} °C")
                 c5.metric("Turbine outlet temp", f"{t4a - 273.15:.1f} °C")
                 c6.metric("Thermal efficiency", f"{eta_th:.2f} %")
+            except ValueError as e:
+                st.error(f"Input error: {e}")
+            except Exception as e:
+                st.error(f"Calculation error: {e}")
+
+    # D. Lower heating value and fuel heat power from gas composition
+    with gt_d:
+        V = st.number_input("Gas volume flow (Nm³/h)", min_value=0.0, value=20000.0, key="gtd_v")
+        st.caption("Gas composition, volume %")
+        comp_defaults = [
+            ("CH4", "Methane", 92.2), ("C2H6", "Ethane", 4.0), ("C3H8", "Propane", 1.2),
+            ("iC4H10", "Isobutane", 0.2), ("nC4H10", "n-Butane", 0.2), ("iC5H12", "Isopentane", 0.05),
+            ("nC5H12", "n-Pentane", 0.05), ("C6H14", "Hexane", 0.05), ("N2", "Nitrogen", 1.5),
+            ("CO2", "Carbon dioxide", 0.55),
+        ]
+        comp = {}
+        cols = st.columns(2)
+        for i, (key, name, val) in enumerate(comp_defaults):
+            with cols[i % 2]:
+                comp[key] = st.number_input(f"{name} (%)", min_value=0.0, max_value=100.0,
+                                            value=val, format="%.3f", key=f"gtd_{key}")
+
+        if st.button("Calculate", key="calc_gtd"):
+            try:
+                if V <= 0:
+                    raise ValueError("Gas volume flow must be positive!")
+                total = sum(comp.values())
+                if total <= 0:
+                    raise ValueError("Enter at least one gas component.")
+                if abs(total - 100) > 0.5:
+                    st.warning(f"Composition sums to {total:.2f} %, it should be about 100 %.")
+
+                LHV = lhv_from_composition(comp)          # kJ/Nm3
+                LHV_MJ = LHV / 1000                        # MJ/Nm3
+                P_fuel = V * LHV / 3600                    # kW
+                P_fuel_MW = P_fuel / 1000                  # MW
+
+                c1, c2 = st.columns(2)
+                c1.metric("Lower heating value", f"{LHV:.2f} kJ/Nm³")
+                c2.metric("Lower heating value", f"{LHV_MJ:.2f} MJ/Nm³")
+                c3, c4 = st.columns(2)
+                c3.metric("Fuel heat power", f"{P_fuel:.2f} kW")
+                c4.metric("Fuel heat power", f"{P_fuel_MW:.2f} MW")
             except ValueError as e:
                 st.error(f"Input error: {e}")
             except Exception as e:

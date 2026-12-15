@@ -223,7 +223,7 @@ LOGO = '<div class="logo">' + IC["flame"] + '<div><b>Thermal Calculator</b><smal
 SKY = ('<div class="skyline"><svg viewBox="0 0 240 110" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#F28C28" stroke-opacity=".7">'
        '<rect x="150" y="6" width="10" height="70"/><rect x="146" y="2" width="18" height="5"/><rect x="20" y="62" width="110" height="44"/><rect x="40" y="46" width="56" height="16"/>'
        '<rect x="170" y="70" width="52" height="36"/><path d="M0 106H240M30 62v44M60 62v44M90 62v44M110 62v44"/></svg></div>')
-PAGES = ["Home", "Heat Exchange", "Steam Properties", "HRSG / OTSG", "Gas Turbine", "About"]
+PAGES = ["Home", "Heat Exchange", "Steam Properties", "HRSG / OTSG", "Gas Turbine"]
 if "nav" not in st.session_state:
     st.session_state["nav"] = "Home"
 
@@ -270,7 +270,7 @@ if page == "About":
 - **Properties:** water and air from CoolProp. **Web interface:** Streamlit.
 - **Scope:** learning and screening tool with simplified models; not a design or performance-test tool and not validated against plant data.
 """)
-    st.link_button("Source code on GitHub", REPO)
+    
 
 # ---------- 1. Heat exchange ----------
 if page == "Heat Exchange":

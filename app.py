@@ -240,7 +240,6 @@ with st.sidebar:
     st.markdown(LOGO, unsafe_allow_html=True)
     page = st.radio("Navigation", PAGES, key="nav", label_visibility="collapsed")
     st.divider()
-    st.link_button("Feedback", REPO + "/issues")
     st.markdown(SKY, unsafe_allow_html=True)
 
 if page == "Home":
